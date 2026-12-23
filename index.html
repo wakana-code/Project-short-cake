@@ -312,6 +312,7 @@ textarea:focus{border-color:#ff9eb5}
   <button class="btn" onclick="openTree()">🔍 中身</button>
   <button class="btn" onclick="openInspect()">🕵️ 検品</button>
   <button class="btn" onclick="exportForAI()">📤 AIへ</button>
+  <button class="btn" onclick="downloadZip()">⬇️ ZIP保存</button>
   <button class="btn pink" id="wsCommit" style="display:none" onclick="advCommitPrompt()">💾 コミット</button>
 </div>
 
@@ -691,6 +692,7 @@ function renderWork(){
     <button class="btn sm" onclick="document.getElementById('zipPicker').click()">🤐 ZIPで差分更新</button>
     <button class="btn sm" onclick="openTree()">📂 ファイル構造を確認/編集</button>
     <button class="btn sm" onclick="openInspect()">🕵️ 検品</button>
+    <button class="btn sm" onclick="downloadZip()">⬇️ ZIPでダウンロード</button>
     <button class="btn sm" id="wkCommitBtn" onclick="workManualCommit()">💾 未コミット反映</button>
   </div>
   <div class="stepHead">🕘 履歴</div>
@@ -785,6 +787,32 @@ async function exportForAI(withIntro=false){
     sizeBox.appendChild(b);
   });
   modal.style.display='flex';
+}
+/* ---------- ⬇️ ZIP書き出し ---------- */
+async function downloadZip(){
+  if(!WS||!WS.name)return toast('😵 未読み込み');
+  if(typeof JSZip==='undefined')return toast('😵 ZIP機能読込失敗(要ネット)');
+  const paths=Object.keys(WS.files);
+  if(!paths.length)return toast('😵 ファイルがありません');
+  try{
+    toast(`⬇️ ZIP作成中...(${paths.length}ファイル)`);
+    const zip=new JSZip();
+    for(let i=0;i<paths.length;i+=6){
+      await Promise.all(paths.slice(i,i+6).map(async p=>{
+        const f=await ensureFile(p);
+        if(!f)return;
+        if(f.bin)zip.file(p,f.base64,{base64:true});
+        else zip.file(p,f.text||'');
+      }));
+    }
+    const blob=await zip.generateAsync({type:'blob'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=(WS.name||'project')+'.zip';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    toast(`✅ ${a.download} を保存しました(${paths.length}ファイル)`);
+  }catch(e){toast('😵 ZIP作成失敗: '+e.message);}
 }
 function splitForAI(full,size){
   const blocks=full.split(/(?=#### FILE: )/);
